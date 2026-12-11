@@ -82,6 +82,7 @@ function App() {
   const [indentSize, setIndentSize] = useState(2)
   const [showWhitespace, setShowWhitespace] = useState(false)
   const [showInMenuBar, setShowInMenuBar] = useState(false)
+  const [launchAtLogin, setLaunchAtLogin] = useState<boolean | null>(null)
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     return (localStorage.getItem('theme') as 'dark' | 'light') || 'dark'
   })
@@ -109,6 +110,11 @@ function App() {
       setShowInMenuBar(config.showInMenuBar)
     })
   }, [])
+
+  // Read on every open of the panel: the user may change it in system settings.
+  useEffect(() => {
+    if (showSettings) window.electronAPI.getLaunchAtLogin().then(setLaunchAtLogin)
+  }, [showSettings])
 
   // Sync text to main process for copy shortcut
   useEffect(() => {
@@ -258,6 +264,12 @@ function App() {
     const next = e.target.checked
     const applied = await window.electronAPI.setShowInMenuBar(next)
     setShowInMenuBar(applied)
+  }, [])
+
+  const handleLaunchAtLoginChange = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const next = e.target.checked
+    const applied = await window.electronAPI.setLaunchAtLogin(next)
+    setLaunchAtLogin(applied)
   }, [])
 
   const handleTabKey = useCallback((e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -595,6 +607,27 @@ function App() {
                         type="checkbox"
                         checked={showInMenuBar}
                         onChange={handleShowInMenuBarChange}
+                      />
+                      <span className="switch-slider" />
+                    </label>
+                  </div>
+                </div>
+              )}
+              {launchAtLogin !== null && (
+                <div className="settings-item">
+                  <div className="settings-row">
+                    <div>
+                      <div className="settings-label">Launch at Login</div>
+                      <div className="setting-description">
+                        Start automatically when you log in, so the shortcut is ready right away.
+                      </div>
+                    </div>
+                    <label className="switch" htmlFor="launch-at-login-toggle">
+                      <input
+                        id="launch-at-login-toggle"
+                        type="checkbox"
+                        checked={launchAtLogin}
+                        onChange={handleLaunchAtLoginChange}
                       />
                       <span className="switch-slider" />
                     </label>

@@ -13,4 +13,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setIndent: (indentType: string, indentSize: number) => ipcRenderer.invoke('set-indent', indentType, indentSize),
   setShowWhitespace: (showWhitespace: boolean) => ipcRenderer.invoke('set-show-whitespace', showWhitespace),
   setShowInMenuBar: (showInMenuBar: boolean) => ipcRenderer.invoke('set-show-in-menu-bar', showInMenuBar),
+  getLaunchAtLogin: () => ipcRenderer.invoke('get-launch-at-login'),
+  setLaunchAtLogin: (launchAtLogin: boolean) => ipcRenderer.invoke('set-launch-at-login', launchAtLogin),
 })

@@ -54,6 +54,7 @@ On macOS, you can choose whether the app lives in the menu bar or in the Dock. E
 - **Dark / Light theme** — Toggle between dark and light mode
 - **Configurable shortcut** — Change the global shortcut in settings by pressing your desired key combination
 - **Show whitespace** — Optionally reveal spaces, tabs, and full-width spaces as visible markers
+- **Launch at login** — On macOS and Windows, optionally start the app when you log in so the shortcut works right away. On macOS it starts in the background and stays hidden until you summon it
 
 ## Development
 

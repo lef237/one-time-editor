@@ -108,7 +108,24 @@ function handleFromApp(channel: string, listener: (event: IpcMainInvokeEvent, ..
   })
 }
 
-function createWindow(config: Config) {
+// Login items exist only on macOS and Windows. A development run would register
+// the bare Electron binary from node_modules, so only packaged builds offer it.
+function canLaunchAtLogin() {
+  return app.isPackaged && (process.platform === 'darwin' || process.platform === 'win32')
+}
+
+function getLaunchAtLogin(): boolean | null {
+  if (!canLaunchAtLogin()) return null
+  return app.getLoginItemSettings().openAtLogin
+}
+
+// Started by the OS at login on macOS: stay out of the way until summoned from
+// the shortcut, the Dock or the menu bar.
+function wasOpenedAtLogin() {
+  return process.platform === 'darwin' && canLaunchAtLogin() && app.getLoginItemSettings().wasOpenedAtLogin
+}
+
+function createWindow(config: Config, { show = true } = {}) {
   win = new BrowserWindow({
     width: 700,
     height: 500,
@@ -127,6 +144,7 @@ function createWindow(config: Config) {
   })
 
   win.on('ready-to-show', () => {
+    if (!show) return
     win?.show()
     win?.focus()
   })
@@ -251,7 +269,7 @@ app.on('web-contents-created', (_event, contents) => {
 app.whenReady().then(() => {
   const config = loadConfig()
   applyMenuBarPreference(config.showInMenuBar)
-  createWindow(config)
+  createWindow(config, { show: !wasOpenedAtLogin() })
   registerShortcut(config)
 
   // IPC handlers
@@ -345,6 +363,17 @@ app.whenReady().then(() => {
     saveConfig(config)
     applyMenuBarPreference(config.showInMenuBar)
     return config.showInMenuBar
+  })
+
+  // The OS keeps this setting, so it also follows changes made in system settings.
+  handleFromApp('get-launch-at-login', () => {
+    return getLaunchAtLogin()
+  })
+
+  handleFromApp('set-launch-at-login', (_event, launchAtLogin: boolean) => {
+    if (!canLaunchAtLogin()) return null
+    app.setLoginItemSettings({ openAtLogin: launchAtLogin === true })
+    return getLaunchAtLogin()
   })
 })
 

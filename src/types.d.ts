@@ -28,6 +28,9 @@ export interface ElectronAPI {
   setIndent: (indentType: string, indentSize: number) => Promise<void>
   setShowWhitespace: (showWhitespace: boolean) => Promise<boolean>
   setShowInMenuBar: (showInMenuBar: boolean) => Promise<boolean>
+  // null where the OS offers no login items (Linux) or in development runs
+  getLaunchAtLogin: () => Promise<boolean | null>
+  setLaunchAtLogin: (launchAtLogin: boolean) => Promise<boolean | null>
 }
 
 declare global {

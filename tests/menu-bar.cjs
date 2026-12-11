@@ -11,11 +11,13 @@ const appEvent = { senderFrame: { url: 'file:///app/dist/index.html' } };
 
 // Exercise the real main process with an in-memory Electron host, without
 // opening windows, touching the clipboard, or changing the user's notes.
-async function launch(platform = 'darwin', initialConfig = null) {
-  const windows = [], trays = [], shortcuts = new Map(), ipcHandlers = new Map(), writes = [];
+async function launch(platform = 'darwin', initialConfig = null, { isPackaged = true, openAtLogin = false, wasOpenedAtLogin = false } = {}) {
+  const windows = [], trays = [], shortcuts = new Map(), ipcHandlers = new Map(), writes = [], loginItemWrites = [];
   const app = new EventEmitter();
   Object.assign(app, {
-    getPath: () => '/test-data', whenReady: () => Promise.resolve(),
+    getPath: () => '/test-data', whenReady: () => Promise.resolve(), isPackaged,
+    getLoginItemSettings: () => ({ openAtLogin, wasOpenedAtLogin }),
+    setLoginItemSettings(settings) { loginItemWrites.push(settings); openAtLogin = settings.openAtLogin; },
     dock: {
       hidden: false,
       hide() { this.hidden = true; app.dockHidden = true; },
@@ -68,7 +70,7 @@ async function launch(platform = 'darwin', initialConfig = null) {
     exports: {}, __dirname: '/app/dist-electron', process: { platform, env: {} }, console
   });
   await Promise.resolve();
-  return { app, windows, trays, shortcuts, ipcHandlers, writes };
+  return { app, windows, trays, shortcuts, ipcHandlers, writes, loginItemWrites };
 }
 
 test('Dock mode is the default and keeps the Dock icon without a menu-bar entry', async () => {
@@ -186,4 +188,52 @@ test('IPC is only served to the editor page', async () => {
     await assert.rejects(async () => ipcHandlers.get('save-to-history')(event, 'injected'));
   }
   assert.equal(writes.length, 0, 'rejected calls must not touch the history file');
+});
+
+test('Launch at Login is registered with the OS and read back from it', async () => {
+  for (const platform of ['darwin', 'win32']) {
+    const { ipcHandlers, writes, loginItemWrites } = await launch(platform);
+    assert.equal(await ipcHandlers.get('get-launch-at-login')(appEvent), false);
+    assert.equal(await ipcHandlers.get('set-launch-at-login')(appEvent, true), true);
+    assert.equal(await ipcHandlers.get('get-launch-at-login')(appEvent), true);
+    assert.equal(await ipcHandlers.get('set-launch-at-login')(appEvent, false), false);
+    assert.deepEqual(loginItemWrites.map(s => s.openAtLogin), [true, false]);
+    assert.equal(writes.length, 0, 'the OS keeps this setting, not config.json');
+  }
+});
+test('Launch at Login reflects a change made in system settings', async () => {
+  const { ipcHandlers } = await launch('darwin', null, { openAtLogin: true });
+  assert.equal(await ipcHandlers.get('get-launch-at-login')(appEvent), true);
+});
+test('Launch at Login is unavailable on Linux and in development runs', async () => {
+  for (const [platform, isPackaged] of [['linux', true], ['darwin', false], ['win32', false]]) {
+    const { ipcHandlers, loginItemWrites } = await launch(platform, null, { isPackaged });
+    assert.equal(await ipcHandlers.get('get-launch-at-login')(appEvent), null);
+    assert.equal(await ipcHandlers.get('set-launch-at-login')(appEvent, true), null);
+    assert.equal(loginItemWrites.length, 0, `${platform} (packaged: ${isPackaged}) must not touch login items`);
+  }
+});
+test('a Mac launch at login keeps the editor hidden until the shortcut summons it', async () => {
+  const { windows, shortcuts } = await launch('darwin', null, { openAtLogin: true, wasOpenedAtLogin: true });
+  assert.equal(windows.length, 1, 'the editor is loaded so it opens instantly');
+  assert.equal(windows[0].visible, false);
+  shortcuts.get('Control+J')();
+  assert.equal(windows[0].visible, true);
+});
+test('a Mac launch at login in Dock mode shows the editor when the Dock icon is clicked', async () => {
+  const { app, windows } = await launch('darwin', null, { openAtLogin: true, wasOpenedAtLogin: true });
+  app.emit('activate');
+  assert.equal(windows[0].visible, true);
+});
+test('a Dock-mode window closed after a login launch comes back visible', async () => {
+  const { windows, shortcuts } = await launch('darwin', null, { openAtLogin: true, wasOpenedAtLogin: true });
+  shortcuts.get('Control+J')();
+  windows[0].close();
+  shortcuts.get('Control+J')();
+  assert.equal(windows.length, 2);
+  assert.equal(windows[1].visible, true, 'only the first window starts hidden');
+});
+test('a manual launch still opens the editor when Launch at Login is on', async () => {
+  const { windows } = await launch('darwin', null, { openAtLogin: true });
+  assert.equal(windows[0].visible, true);
 });
